@@ -36,12 +36,78 @@ function Renderer:render()
 end
 
 function Renderer:build()
+    -- UX
     self:drawBackground()
     self:drawGameWindow()
-    self:drawDebugTool()
     self:drawPanels()
-
+    
+    -- User path and solution
     self:drawCells(orchestrator.sysPlayer.line)
+    self:drawClues()
+
+    -- UI
+    self:drawDebugTool()
+    self:drawEndScreen()
+end
+
+function Renderer:drawEndScreen()
+    if not orchestrator.ui.layers.endScreen.enabled then return end
+
+    local gameBounds = db.components.bounds[db:get('display', 'gameBounds', 0)]
+    local endString = "You lose, bro"
+    if orchestrator.ui.layers.endScreen.win then endString = "Mate, well done!" end
+
+    local textHeight = love.graphics.getFont():getHeight()
+    
+    self:add("ui", 100, function ()
+        love.graphics.setFont(love.graphics.newFont(40))
+        love.graphics.setColor(0, 0, 0, 1)
+        love.graphics.printf(
+            endString,
+            gameBounds.x1,
+            gameBounds.y1 + (gameBounds.y2 - gameBounds.y1) * 0.5 - textHeight * 0.5,
+            gameBounds.x2 - gameBounds.x1,
+            "center"
+        )
+    end)
+
+
+end
+
+function Renderer:drawClues()
+    if orchestrator.ui.layers.debug.enabled then return end
+    local clues = db.components.cardinals[orchestrator.sysPlayer.clues]
+    local firstPrimaryPanelBounds = utils.expandBounds(table.copy(db.components.bounds[db:get('display', 'panels').firstPrimary]), -10)
+    local width = firstPrimaryPanelBounds.x2 - firstPrimaryPanelBounds.x1
+    local rowLimit = 4
+    local cellWidth = width / rowLimit
+
+    for i, clue in ipairs(clues) do
+        local column = (i - 1) % rowLimit
+        local row = math.floor((i - 1)/rowLimit)
+        self:add("default", 30, function ()
+            love.graphics.setLineWidth(4)
+            love.graphics.setColor(1, 1, 1, 1)
+            love.graphics.rectangle(
+                "line",
+                firstPrimaryPanelBounds.x1 + column * cellWidth,
+                firstPrimaryPanelBounds.y1 + row * cellWidth,
+                cellWidth,
+                cellWidth
+            )
+
+            local textHeight = love.graphics.getFont():getHeight()
+
+            love.graphics.setFont(love.graphics.newFont(32))
+            love.graphics.printf(
+                clue,
+                firstPrimaryPanelBounds.x1 + column * cellWidth,
+                firstPrimaryPanelBounds.y1 + row * cellWidth + cellWidth * 0.5 - textHeight * 0.5,
+                cellWidth,
+                "center"
+            )
+        end)
+    end
 end
 
 function Renderer:drawCells(id)
@@ -111,27 +177,6 @@ function Renderer:drawCells(id)
             {1, 1, 1, 1}
         )
     end)
-
-    -- self:add("default", 21, function()
-    --         local gameBounds = db.components.bounds[db:get('display', 'gameBounds', 0)]
-    --         local coords, size = orchestrator.sysGrid:getCoords(id), db.components.size[orchestrator.sysGrid.id]
-    --         local line = {}
-    --         local cellWidth = (gameBounds.x2 - gameBounds.x1) / size
-    --         local cellHeight = (gameBounds.y2 - gameBounds.y1) / size
-    --         for i, coord in ipairs(orchestrator.sysGrid:getCoords(orchestrator.points)) do
-    --             local x, y = unpack(coord)
-
-    --             love.graphics.setColor({1, 1, 1, 1})
-    --             love.graphics.circle(
-    --                 "fill",
-    --                 x * cellWidth + gameBounds.x1 + cellWidth * 0.5,
-    --                 y * cellHeight + gameBounds.y1 + cellHeight * 0.5,
-    --                 cellWidth * 0.3,
-    --                 cellHeight * 0.3
-    --             )
-    --         end
-    --     end
-    -- )
 end
 
 function Renderer:drawBackground()
@@ -180,21 +225,17 @@ function Renderer:drawGameWindow()
         )
     end)
     
-    self:add("default", 1, function()
-        local cells = db.queries.cells
-        for cell in pairs(cells) do
-            local x, y = unpack(db.components.coord[cell])
-            local cellWidth = (gameBounds.x2 - gameBounds.x1) / size
-            local cellHeight = (gameBounds.y2 - gameBounds.y1) / size
-
-            local clickBounds = db.components.clickBounds[cell]
-
-            if not db.components.statusHandler[cell].callback() then
-                drawBox(clickBounds, "fill", utils.toRGB("#D9AE94"))
-            end
-
+    local cells = db.queries.cells
+    for cell in pairs(cells) do
+        local x, y = unpack(db.components.coord[cell])
+        local cellWidth = (gameBounds.x2 - gameBounds.x1) / size
+        local cellHeight = (gameBounds.y2 - gameBounds.y1) / size
+        
+        local clickBounds = db.components.clickBounds[cell]
+        local value = db.components.t[sysInput.vars.Notch_Size]
+        
+        self:add("default", 1, function()
             love.graphics.setLineWidth(lineWidth)
-            local value = db.components.t[sysInput.vars.Notch_Size]
         
             love.graphics.stencil(function()
                 love.graphics.setColor(1, 1, 1, 1)
@@ -228,42 +269,56 @@ function Renderer:drawGameWindow()
             drawBox(clickBounds, "line", utils.toRGB("#BDAA9D"))
 
             love.graphics.setStencilTest()
+        end)
 
-            self:add("ui", 1, function ()
-                local value = db.components.t[sysInput.vars.Show_Coords]
+        if not db.components.statusHandler[cell].callback() then
+            if utils.contains(db.components.cells[orchestrator.sysPlayer.line], db.components.cellNum[cell]) then
+                self:add("default", 21, function ()    
+                    drawCross(clickBounds, utils.toRGB("#D08C60"))
+                end)
+            end
 
-                if value == 1 then 
-                    love.graphics.setFont(love.graphics.newFont(12))
-                    love.graphics.setColor({1, 1, 1, 1})
-                    love.graphics.printf(
-                        string.format("(%s, %s)", x, y), 
-                        x * cellWidth + gameBounds.x1,
-                        y * cellHeight + gameBounds.y1,
-                        cellWidth,
-                        "center"
-                    )
-                end
-
-                local value = db.components.t[sysInput.vars.Show_Cell_IDs]
-
-                if value == 1 then 
-                    love.graphics.setFont(love.graphics.newFont(12))
-                    love.graphics.setColor({1, 1, 1, 1})
-                    love.graphics.printf(
-                        db.components.cellNum[cell], 
-                        x * cellWidth + gameBounds.x1,
-                        y * cellHeight + gameBounds.y1 + (cellHeight - love.graphics.getFont():getHeight()) * 0.5,
-                        cellWidth,
-                        "center"
-                    )
-                end
+            self:add("default", 5, function ()
+                drawBox(utils.expandBounds(clickBounds, -6), "fill", utils.toRGB("#D9AE94"))
             end)
         end
-    end)
+
+
+        self:add("ui", 1, function ()
+            local value = db.components.t[sysInput.vars.Show_Coords]
+
+            if value == 1 then 
+                love.graphics.setFont(love.graphics.newFont(12))
+                love.graphics.setColor({1, 1, 1, 1})
+                love.graphics.setFont(love.graphics.newFont(8))
+                love.graphics.printf(
+                    string.format("(%s, %s)", x, y), 
+                    x * cellWidth + gameBounds.x1,
+                    y * cellHeight + gameBounds.y1,
+                    cellWidth,
+                    "center"
+                )
+            end
+
+            local value = db.components.t[sysInput.vars.Show_Cell_IDs]
+
+            if value == 1 then 
+                love.graphics.setFont(love.graphics.newFont(12))
+                love.graphics.setColor({1, 1, 1, 1})
+                love.graphics.printf(
+                    db.components.cellNum[cell], 
+                    x * cellWidth + gameBounds.x1,
+                    y * cellHeight + gameBounds.y1 + (cellHeight - love.graphics.getFont():getHeight()) * 0.5,
+                    cellWidth,
+                    "center"
+                )
+            end
+        end)
+    end
 end
 
 function Renderer:drawDebugTool()
-    if not orchestrator.ui.enabled then return end
+    if not orchestrator.ui.layers.debug.enabled then return end
 
     -- Draw Debug Tool window
     self:add("ui", 11, function ()
@@ -291,24 +346,48 @@ function Renderer:drawDebugTool()
     end)
 
     -- Draw solution space  
-    self:add("ui", 12, function ()
-        local firstPrimaryPanelBounds = utils.expandBounds(table.copy(db.components.bounds[db:get('display', 'panels').firstPrimary]), -10)
-        local width = firstPrimaryPanelBounds.x2 - firstPrimaryPanelBounds.x1
-        local sx, sy = unpack(db.components.solutionSpace[orchestrator.sysPlayer.line])
-        local cellWidth = width / sx
+    local line = orchestrator.sysPlayer.line
+    local firstPrimaryPanelBounds = utils.expandBounds(table.copy(db.components.bounds[db:get('display', 'panels').firstPrimary]), -10)
+    local width = firstPrimaryPanelBounds.x2 - firstPrimaryPanelBounds.x1
+    local sx, sy = unpack(db.components.solutionSpace[line])
+    local cellWidth = width / sx
+    local lineBounds = db.components.bounds[line]
+    
+    love.graphics.setColor(utils.toRGB("#CABBB1"))
+    love.graphics.rectangle(
+        "fill",
+        firstPrimaryPanelBounds.x1,
+        firstPrimaryPanelBounds.y1,
+        width,
+        cellWidth * sy
+    )
 
-        love.graphics.setColor(utils.toRGB("#CABBB1"))
-        love.graphics.rectangle(
-            "fill",
-            firstPrimaryPanelBounds.x1,
-            firstPrimaryPanelBounds.y1,
-            width,
-            cellWidth * sy
-        )
-
-        for x = 0, sx - 1 do
-            for y = 0, sy - 1 do
-                love.graphics.setColor(1, 1, 1, 1)
+    local solutionMatrix = db.components.solutionMatrix[line]
+    
+    for x = 0, sx - 1 do
+        for y = 0, sy - 1 do
+            local isValid = solutionMatrix[x][y]
+            local lineWidth = 4
+            local color = {1, 1, 1, 1}
+            local layer = 12
+            if x == lineBounds.x1 and y == lineBounds.y1 then
+                lineWidth = 8
+                color = {0.8, 0.8, 0.8, 1}
+                layer = 13
+            end
+            self:add("ui", layer, function ()
+                if not isValid then
+                    love.graphics.setColor({1, 0, 0, 1})
+                    love.graphics.rectangle(
+                        "fill",
+                        firstPrimaryPanelBounds.x1 + x * cellWidth,
+                        firstPrimaryPanelBounds.y1 + y * cellWidth,
+                        cellWidth,
+                        cellWidth
+                    )
+                end
+                love.graphics.setLineWidth(lineWidth)
+                love.graphics.setColor(color)
                 love.graphics.rectangle(
                     "line",
                     firstPrimaryPanelBounds.x1 + x * cellWidth,
@@ -316,9 +395,9 @@ function Renderer:drawDebugTool()
                     cellWidth,
                     cellWidth
                 )
-            end
+            end)
         end
-    end)
+    end
 end
 
 function Renderer:drawPanels()
@@ -363,6 +442,26 @@ function drawBox(bounds, mode, color)
         bounds.y2 - bounds.y1
     )
 end
+
+function drawCross(bounds, color)
+    love.graphics.setColor(color)
+    love.graphics.setLineWidth(8)
+    local crossBounds = utils.expandBounds(bounds, -8)
+
+    love.graphics.line(
+        crossBounds.x1,
+        crossBounds.y1,
+        crossBounds.x2,
+        crossBounds.y2
+    )
+    love.graphics.line(
+        crossBounds.x1,
+        crossBounds.y2,
+        crossBounds.x2,
+        crossBounds.y1
+    )
+end
+
 function drawCircle(bounds, mode, color)
     love.graphics.setColor(color)
     love.graphics.circle(
@@ -411,6 +510,7 @@ function drawSlider(control)
         )
         if label then 
             love.graphics.setColor(utils.toRGB("#997B66"))
+            love.graphics.setFont(love.graphics.newFont(12))
             love.graphics.printf(label, bounds.x1, line.y1 + 4, (bounds.x2 - bounds.x1), "center")
         end
     end
@@ -473,6 +573,7 @@ function drawToggle(control)
         )
         if label then 
             love.graphics.setColor(utils.toRGB("#997B66"))
+            love.graphics.setFont(love.graphics.newFont(12))
             love.graphics.printf(label, bounds.x1, (bounds.y1 + bounds.y2 - love.graphics.getFont():getHeight()) * 0.5, (bounds.x2 - bounds.x1) * 0.9, "right")
         end
     end

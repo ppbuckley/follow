@@ -4,11 +4,19 @@ UISystem = Object:extend()
 
 function UISystem:new()
     self.nextUI = 1
-    self.enabled = false
+    self.layers = {
+        debug = {
+            enabled = false
+        },
+        endScreen = {
+            enabled = false,
+            win = false
+        }
+    }
 end
 
 function UISystem:toggleDebugTool()
-    self.enabled = not self.enabled
+    self.layers.debug.enabled = not self.layers.debug.enabled
 end
 
 function UISystem.Slider(name, bounds, defaultValue)

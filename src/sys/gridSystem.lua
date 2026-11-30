@@ -45,6 +45,18 @@ function GridSystem:new(size)
     })
 end
 
+function GridSystem:loadGridData(locations)
+    for cell in pairs(db.components.cells[self.id]) do
+        local cellNum = db.components.cellNum[cell]
+
+        if locations[cellNum] then
+            db.components.statusHandler[cell] = self:getStatusHandler("f")
+        else
+            db.components.statusHandler[cell] = self:getStatusHandler("t")
+        end
+    end
+end
+
 function GridSystem:getStatusHandler(cellCheck)
     return {
         name = cellCheck,
@@ -116,4 +128,15 @@ function GridSystem:cellsToBounds(cells)
         x2 = maxX,
         y2 = maxY
     }
+end
+
+function GridSystem:shiftCells(cells, distance, size)
+    local x, y = unpack(distance)
+    local shifted = {}
+
+    for _, cell in ipairs(cells) do
+        table.insert(shifted, cell + x + y * size)
+    end
+
+    return shifted
 end

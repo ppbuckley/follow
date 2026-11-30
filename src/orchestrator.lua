@@ -1,6 +1,6 @@
 Object = require("src.utils.classic")
 windowSystemClass = require("src.sys.windowSystem")
-eventSystemClass = require("src.sys.eventsystem")
+eventSystemClass = require("src.sys.eventSystem")
 gridSystemClass = require("src.sys.gridSystem")
 UISystemClass = require("src.sys.uiSystem")
 
@@ -16,10 +16,11 @@ function Orchestrator:setup()
     
     self:registerQueries()
     self:updateSettings()
-    self:connectHandlers()
     
     self.sysGrid = GridSystem(db:get('game', 'gridSize', 6))
     self.sysPlayer = PlayerSystem(self.sysGrid)
+
+    self:connectHandlers()
 end
 
 function Orchestrator:registerQueries()
@@ -65,6 +66,7 @@ function Orchestrator:updateDebugTool()
     self.ui:add(UISystem.Toggle, "Show Coords", 0)
     self.ui:add(UISystem.Toggle, "Show Cell IDs", 0)
     self.ui:add(UISystem.Toggle, "Show Line Bounds", 0)
+    self.ui:add(UISystem.Toggle, "Level Editor", 0)
 end
 
 function Orchestrator:updateGameWindow(width, height, gameSize) 
@@ -99,6 +101,7 @@ end
 function Orchestrator:connectHandlers() 
     self.sysEvents.onWindowResize:connect(self.sysEvents.bind(db, db.updateDisplay))
     self.sysEvents.onWindowResize:connect(self.sysEvents.bind(self, self.updateSettings))
+    self.sysEvents.onWindowResize:connect(self.sysEvents.bind(self.sysPlayer, self.sysPlayer.updateLine))
     self.sysEvents.onMousePressed:connect(self.sysEvents.bind(self, self.doThing))
     self.sysEvents.onKeyPressed:connect(self.sysEvents.bind(self, self.onKeyPressed))
     -- self.sysEvents.onMouseReleased:connect(self.sysEvents.bind(self, self.doThing))
@@ -123,4 +126,30 @@ function Orchestrator:getBoxBounds(width, height)
     }
 
     self.boxBounds = bounds
+end
+
+function Orchestrator:saveLevelData(file)
+    local data = {}
+    data['path'] = db.components.cells[self.sysPlayer.line]
+    local locations = {}
+    for _, location in pairs(utils.getValues(lume.map(utils.getKeys(db.queries.cells), function (cell)
+        if not db.components.statusHandler[cell].callback() then return db.components.cellNum[cell] end
+    end))) do
+        locations[location] = true
+    end
+    data['locations'] = locations
+    bitser.dumpLoveFile(file, data)
+end
+
+function Orchestrator:loadLevelData(file)
+    local data = bitser.loadLoveFile(file)
+    self.sysGrid:loadGridData(data.locations)
+    self.sysPlayer:loadLineData(data.path)
+end
+
+function Orchestrator:resolveGuess(guess)
+    self.ui.layers.endScreen = {
+        enabled = true,
+        win = guess
+    }
 end
